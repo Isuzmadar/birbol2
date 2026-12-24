@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cyber Open World Survival</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: #05080f;
+            --panel: rgba(13, 20, 34, 0.88);
+            --line: #23334d;
+            --txt: #f8fafc;
+            --muted: #94a3b8;
+            --neon: #38bdf8;
+            --gold: #fbbf24;
+            --red: #f43f5e;
+            --green: #10b981;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        body {
+            background: var(--bg);
+            color: var(--txt);
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 7px 10px;
+            background: var(--panel);
+            border-bottom: 1px solid var(--line);
+            gap: 6px;
+            z-index: 10;
+            font-size: 12px;
+            font-weight: 800;
+        }
+        .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+        .pill {
+            background: #10192b;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 4px 8px;
+        }
+        .star-pill {
+            background: linear-gradient(135deg, #fbbf24, #d97706);
+            color: #090d16;
+            border: none;
+            border-radius: 8px;
+            padding: 5px 9px;
+            font-weight: 900;
+        }
+        #world-wrap {
+            position: relative;
+            flex: 1;
+            overflow: hidden;
+            background: #070c16;
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+        #radar {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 88px;
+            height: 88px;
+            border-radius: 50%;
+            background: rgba(5, 10, 20, 0.85);
+            border: 2px solid rgba(56, 189, 248, 0.55);
+            overflow: hidden;
+        }
+        .info-tag {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 6px 10px;
+            font-size: 11px;
+            line-height: 1.35;
+        }
+        /* Joystick */
+        #joy-zone {
+            position: absolute;
+            left: 16px;
+            bottom: 18px;
+            width: 116px;
+            height: 116px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            touch-action: none;
+        }
+        #joy-knob {
+            position: absolute;
+            left: 34px;
+            top: 34px;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #7dd3fc, #0284c7);
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.5);
+        }
+        /* Action buttons */
+        .actions {
+            position: absolute;
+            right: 14px;
+            bottom: 18px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            width: 176px;
+        }
+        .btn {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 9px 6px;
+            font-size: 11px;
+            font-weight: 800;
+            color: var(--txt);
+            background: var(--panel);
+            cursor: pointer;
+        }
+        .btn.nuke {
+            grid-column: span 2;
+            border-color: rgba(244, 63, 94, 0.8);
+            background: linear-gradient(135deg, #9f1239, #4c0519);
+            font-size: 12px;
+        }
+        .btn.green { background: var(--green); color: #051610; border: none; }
+        .btn.gold { background: linear-gradient(135deg, #fbbf24, #d97706); color: #090d16; border: none; }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.82);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 50;
+        }
+        .modal.open { display: flex; }
+        .modal-box {
+            background: #0f172a;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 16px;
+            width: 100%;
+            max-width: 330px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="hud">
+        <div class="pills">
+            <div class="pill">❤️ <span id="hp">100</span></div>
+            <div class="pill">💰 <span id="gold">120</span></div>
+            <div class="pill">🧩 <span id="bp">1</span></div>
+        </div>
+        <button class="star-pill" onclick="openShop()">⭐ <span id="stars">0</span> +</button>
+    </div>
+
+    <div id="world-wrap">
+        <canvas id="game"></canvas>
+        <canvas id="radar" width="88" height="88"></canvas>
+        <div class="info-tag">
+            <div><b>OCHIQ DUNYO</b> • Baza: <span id="base-hp">500</span></div>
+            <div style="color:var(--muted)">Yo‘q qilingan: <span id="kills">0</span> • Xarita: 2400×2400</div>
+        </div>
+
+        <div id="joy-zone"><div id="joy-knob"></div></div>
+
+        <div class="actions">
+            <button class="btn nuke" id="btn-nuke" onclick="useAtomBomb()">☢️ ATOM BOMBA (<span id="nukes">1</span>)</button>
+            <button class="btn" onclick="craftAtom()">🔧 Atom Yasash<br><small>2🧩 150💰</small></button>
+            <button class="btn" onclick="healPlayer()">🧪 Davo<br><small>60💰</small></button>
+        </div>
+    </div>
+
+    <div id="modal" class="modal">
+        <div class="modal-box" id="modal-body"></div>
+    </div>
+
+<script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const WORLD = 2400;
+    const BASE = { x: WORLD / 2, y: WORLD / 2, r: 90, hp: 500, maxHp: 500 };
+
+    const state = {
+        x: WORLD / 2,
+        y: WORLD / 2 + 150,
+        hp: 100,
+        maxHp: 100,
+        atk: 26,
+        gold: 120,
+        bp: 1,
+        nukes: 1,
+        stars: 0,
+        kills: 0,
+        flash: 0,
+        shake: 0,
+        attackCd: 0
+    };
+
+    const joy = { active: false, dx: 0, dy: 0 };
+    const keys = {};
+    let loot = [];
+    let enemies = [];
+    let beams = [];
+    let particles = [];
+
+    function saveState() {
+        try {
+            localStorage.setItem('cyber_ow_save', JSON.stringify({
+                gold: state.gold, bp: state.bp, nukes: state.nukes,
+                stars: state.stars, kills: state.kills, maxHp: state.maxHp, atk: state.atk
+            }));
+        } catch (e) {}
+    }
+
+    function loadState() {
+        try {
+            const raw = localStorage.getItem('cyber_ow_save');
+            if (!raw) return;
+            const d = JSON.parse(raw);
+            Object.assign(state, d);
+            state.hp = state.maxHp;
+        } catch (e) {}
+    }
+
+    function syncHud() {
+        document.getElementById('hp').textContent = Math.ceil(state.hp);
+        document.getElementById('gold').textContent = Math.floor(state.gold);
+        document.getElementById('bp').textContent = state.bp;
+        document.getElementById('nukes').textContent = state.nukes;
+        document.getElementById('stars').textContent = state.stars;
+        document.getElementById('base-hp').textContent = Math.max(0, Math.ceil(BASE.hp));
+        document.getElementById('kills').textContent = state.kills;
+        document.getElementById('btn-nuke').disabled = state.nukes <= 0;
+    }
+
+    function seedWorld() {
+        loot = [];
+        for (let i = 0; i < 45; i++) {
+            loot.push({
+                x: 120 + Math.random() * (WORLD - 240),
+                y: 120 + Math.random() * (WORLD - 240),
+                type: Math.random() < 0.72 ? 'gold' : 'bp'
+            });
+        }
+        enemies = [];
+        for (let i = 0; i < 18; i++) spawnEnemy();
+    }
+
+    function spawnEnemy() {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 420 + Math.random() * 820;
+        enemies.push({
+            x: Math.max(80, Math.min(WORLD - 80, BASE.x + Math.cos(ang) * dist)),
+            y: Math.max(80, Math.min(WORLD - 80, BASE.y + Math.sin(ang) * dist)),
+            hp: 65 + Math.floor(state.kills * 1.4),
+            maxHp: 65 + Math.floor(state.kills * 1.4),
+            speed: 55 + Math.random() * 35,
+            dmg: 10
+        });
+    }
+
+    // Joystick input
+    const zone = document.getElementById('joy-zone');
+    const knob = document.getElementById('joy-knob');
+    function updateJoy(clientX, clientY) {
+        const r = zone.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const maxR = 36;
+        const len = Math.hypot(dx, dy);
+        if (len > maxR) { dx = dx / len * maxR; dy = dy / len * maxR; }
+        knob.style.left = (34 + dx) + 'px';
+        knob.style.top = (34 + dy) + 'px';
+        joy.dx = dx / maxR;
+        joy.dy = dy / maxR;
+    }
+    zone.addEventListener('pointerdown', e => { joy.active = true; zone.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
+    zone.addEventListener('pointermove', e => { if (joy.active) updateJoy(e.clientX, e.clientY); });
+    zone.addEventListener('pointerup', () => { joy.active = false; joy.dx = 0; joy.dy = 0; knob.style.left = '34px'; knob.style.top = '34px'; });
+    zone.addEventListener('pointercancel', () => { joy.active = false; joy.dx = 0; joy.dy = 0; knob.style.left = '34px'; knob.style.top = '34px'; });
+
+    window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+    window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+    function craftAtom() {
+        if (state.bp < 2 || state.gold < 150) return;
+        state.bp -= 2;
+        state.gold -= 150;
+        state.nukes += 1;
+        saveState();
+        syncHud();
+    }
+
+    function healPlayer() {
+        if (state.gold < 60 || state.hp >= state.maxHp) return;
+        state.gold -= 60;
+        state.hp = Math.min(state.maxHp, state.hp + 45);
+        syncHud();
+    }
+
+    function useAtomBomb() {
+        if (state.nukes <= 0) return;
+        state.nukes -= 1;
+        state.flash = 1.0;
+        state.shake = 22;
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('warning');
+
+        // Clears enemies within blast radius around player
+        const radius = 620;
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            if (Math.hypot(e.x - state.x, e.y - state.y) <= radius) {
+                spawnBurst(e.x, e.y, '#fbbf24');
+                state.gold += 25;
+                state.kills += 1;
+                enemies.splice(i, 1);
+                spawnEnemy();
+            }
+        }
+        saveState();
+        syncHud();
+    }
+
+    function spawnBurst(x, y, color) {
+        for (let i = 0; i < 10; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const s = 40 + Math.random() * 110;
+            particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.4, color });
+        }
+    }
+
+    function openShop() {
+        document.getElementById('modal-body').innerHTML = `
+            <h3>⭐ Telegram Stars</h3>
+            <p style="font-size:12px;color:var(--muted);margin:8px 0 12px;">Balans botdagi haqiqiy Stars to‘lovi bilan yangilanadi. Tekin yulduz berilmaydi.</p>
+            <button class="btn gold" onclick="closeModal()">Yopish</button>
+        `;
+        document.getElementById('modal').classList.add('open');
+    }
+    function closeModal() { document.getElementById('modal').classList.remove('open'); }
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const radar = document.getElementById('radar');
+    const rctx = radar.getContext('2d');
+    let W = 360, H = 560;
+
+    function resize() {
+        const r = document.getElementById('world-wrap').getBoundingClientRect();
+        W = canvas.width = Math.max(280, r.width);
+        H = canvas.height = Math.max(320, r.height);
+    }
+    window.addEventListener('resize', resize);
+
+    let last = performance.now();
+    function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    function update(dt) {
+        if (state.flash > 0) state.flash = Math.max(0, state.flash - dt * 1.5);
+        if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 40);
+        if (state.attackCd > 0) state.attackCd -= dt;
+
+        let mx = joy.dx;
+        let my = joy.dy;
+        if (keys['a'] || keys['arrowleft']) mx -= 1;
+        if (keys['d'] || keys['arrowright']) mx += 1;
+        if (keys['w'] || keys['arrowup']) my -= 1;
+        if (keys['s'] || keys['arrowdown']) my += 1;
+        const mlen = Math.hypot(mx, my);
+        if (mlen > 1) { mx /= mlen; my /= mlen; }
+
+        const speed = 220;
+        state.x = Math.max(40, Math.min(WORLD - 40, state.x + mx * speed * dt));
+        state.y = Math.max(40, Math.min(WORLD - 40, state.y + my * speed * dt));
+
+        // Base aura repair
+        if (Math.hypot(state.x - BASE.x, state.y - BASE.y) < BASE.r + 30) {
+            state.hp = Math.min(state.maxHp, state.hp + dt * 14);
+            BASE.hp = Math.min(BASE.maxHp, BASE.hp + dt * 8);
+        }
+
+        // Collect loot
+        for (let i = loot.length - 1; i >= 0; i--) {
+            const l = loot[i];
+            if (Math.hypot(l.x - state.x, l.y - state.y) < 34) {
+                if (l.type === 'gold') state.gold += 30;
+                else state.bp += 1;
+                loot.splice(i, 1);
+                saveState();
+                syncHud();
+            }
+        }
+
+        // Auto-attack nearest enemy within range
+        if (state.attackCd <= 0) {
+            let near = null, best = 240;
+            for (const e of enemies) {
+                const d = Math.hypot(e.x - state.x, e.y - state.y);
+                if (d < best) { best = d; near = e; }
+            }
+            if (near) {
+                state.attackCd = 0.45;
+                near.hp -= state.atk;
+                beams.push({ x1: state.x, y1: state.y, x2: near.x, y2: near.y, life: 0.14 });
+                if (near.hp <= 0) {
+                    spawnBurst(near.x, near.y, '#f43f5e');
+                    state.gold += 18;
+                    state.kills += 1;
+                    if (state.kills % 8 === 0) state.bp += 1;
+                    enemies.splice(enemies.indexOf(near), 1);
+                    spawnEnemy();
+                    saveState();
+                    syncHud();
+                }
+            }
+        }
+
+        // Enemies chase player or base
+        for (const e of enemies) {
+            const dPlayer = Math.hypot(state.x - e.x, state.y - e.y);
+            const target = dPlayer < 360 ? state : BASE;
+            const ang = Math.atan2(target.y - e.y, target.x - e.x);
+            e.x += Math.cos(ang) * e.speed * dt;
+            e.y += Math.sin(ang) * e.speed * dt;
+
+            const dist = Math.hypot(target.x - e.x, target.y - e.y);
+            if (dist < (target === BASE ? BASE.r + 16 : 26)) {
+                if (target === BASE) BASE.hp = Math.max(0, BASE.hp - e.dmg * dt);
+                else {
+                    state.hp -= e.dmg * dt;
+                    if (state.hp <= 0) {
+                        state.hp = state.maxHp;
+                        state.x = BASE.x;
+                        state.y = BASE.y + 60;
+                        state.shake = 12;
+                    }
+                }
+                syncHud();
+            }
+        }
+
+        for (let i = beams.length - 1; i >= 0; i--) { beams[i].life -= dt; if (beams[i].life <= 0) beams.splice(i, 1); }
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+    }
+
+    function draw() {
+        ctx.save();
+        if (state.shake > 0) ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+        ctx.clearRect(-30, -30, W + 60, H + 60);
+
+        const camX = state.x - W / 2;
+        const camY = state.y - H / 2;
+        ctx.translate(-camX, -camY);
+
+        // Open world grid
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.lineWidth = 1;
+        const step = 120;
+        const startX = Math.floor(camX / step) * step;
+        const startY = Math.floor(camY / step) * step;
+        for (let x = startX; x < camX + W + step; x += step) {
+            ctx.beginPath(); ctx.moveTo(x, camY); ctx.lineTo(x, camY + H); ctx.stroke();
+        }
+        for (let y = startY; y < camY + H + step; y += step) {
+            ctx.beginPath(); ctx.moveTo(camX, y); ctx.lineTo(camX + W, y); ctx.stroke();
+        }
+
+        // Base
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+        ctx.beginPath(); ctx.arc(BASE.x, BASE.y, BASE.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2; ctx.stroke();
+
+        // Loot
+        for (const l of loot) {
+            ctx.fillStyle = l.type === 'gold' ? '#fbbf24' : '#38bdf8';
+            ctx.beginPath(); ctx.arc(l.x, l.y, 7, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Enemies
+        for (const e of enemies) {
+            ctx.fillStyle = '#f43f5e';
+            ctx.beginPath(); ctx.arc(e.x, e.y, 14, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Beams
+        ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2.5;
+        for (const b of beams) {
+            ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+        }
+
+        // Particles
+        for (const p of particles) {
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, 5, 5);
+        }
+
+        // Player
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(state.x, state.y, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+        ctx.restore();
+
+        if (state.flash > 0) {
+            ctx.fillStyle = `rgba(254, 240, 138, ${state.flash * 0.85})`;
+            ctx.fillRect(0, 0, W, H);
+        }
+
+        // Mini-radar
+        rctx.clearRect(0, 0, 88, 88);
+        const s = 88 / WORLD;
+        rctx.fillStyle = '#10b981';
+        rctx.beginPath(); rctx.arc(BASE.x * s, BASE.y * s, 4, 0, Math.PI * 2); rctx.fill();
+        rctx.fillStyle = '#f43f5e';
+        for (const e of enemies) rctx.fillRect(e.x * s - 1, e.y * s - 1, 2.5, 2.5);
+        rctx.fillStyle = '#38bdf8';
+        rctx.beginPath(); rctx.arc(state.x * s, state.y * s, 3.5, 0, Math.PI * 2); rctx.fill();
+    }
+
+    loadState();
+    resize();
+    seedWorld();
+    syncHud();
+    requestAnimationFrame(loop);
+</script>
+</body>
+</html>
